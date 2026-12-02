@@ -155,7 +155,44 @@ variable "summaries" {
       { token = "Perplexity-User", operator = "Perplexity", purpose = "ai-user" },
       { token = "Meta-ExternalFetcher", operator = "Meta", purpose = "ai-user" },
       { token = "Mediapartners-Google", operator = "Google", purpose = "ads" },
-      { token = "GoogleOther", operator = "Google", purpose = "other" },
+      { token = "GoogleOther", operator = "Google", purpose = "other", notes = "SPUR: training" },
+      { token = "CCBot", operator = "Common Crawl", purpose = "ai-training", notes = "SPUR" },
+      { token = "Bytespider", operator = "ByteDance", purpose = "ai-training", notes = "SPUR" },
+      { token = "Diffbot", operator = "Diffbot", purpose = "ai-training", notes = "SPUR" },
+      { token = "cohere-ai", operator = "Cohere", purpose = "ai-training", notes = "SPUR" },
+      { token = "FacebookBot", operator = "Meta", purpose = "ai-training", notes = "SPUR" },
+      { token = "Amazonbot", operator = "Amazon", purpose = "ai-training", notes = "SPUR" },
+      { token = "DeepSeekBot", operator = "DeepSeek", purpose = "ai-training", notes = "SPUR" },
+      { token = "AI2Bot", operator = "Allen Institute for AI", purpose = "ai-training", notes = "SPUR" },
+      { token = "PanguBot", operator = "Huawei", purpose = "ai-training", notes = "SPUR" },
+      { token = "ChatGLM-Spider", operator = "Zhipu AI", purpose = "ai-training", notes = "SPUR" },
+      { token = "Timpibot", operator = "Timpi", purpose = "ai-training", notes = "SPUR" },
+      { token = "omgili", operator = "Webz.io", purpose = "ai-training", notes = "SPUR" },
+      { token = "ImagesiftBot", operator = "ImageSift", purpose = "ai-training", notes = "SPUR" },
+      { token = "FirecrawlAgent", operator = "Firecrawl", purpose = "ai-training", notes = "SPUR" },
+      { token = "xAI-Bot", operator = "xAI", purpose = "ai-training", notes = "SPUR" },
+      { token = "Google-CloudVertexBot", operator = "Google", purpose = "ai-training", notes = "SPUR" },
+      { token = "HuggingFace-Bot", operator = "Hugging Face", purpose = "ai-training", notes = "SPUR" },
+      { token = "Brightbot", operator = "", purpose = "ai-training", notes = "SPUR" },
+      { token = "Webzio-Extended", operator = "Webz.io", purpose = "ai-training", notes = "SPUR" },
+      { token = "TerraCotta", operator = "", purpose = "ai-training", notes = "SPUR" },
+      { token = "ChatGPT-Browser", operator = "OpenAI", purpose = "ai-user", notes = "SPUR" },
+      { token = "MistralAI-User", operator = "Mistral AI", purpose = "ai-user", notes = "SPUR" },
+      { token = "Amzn-User", operator = "Amazon", purpose = "ai-user", notes = "SPUR" },
+      { token = "Google-Agent", operator = "Google", purpose = "ai-user", notes = "SPUR" },
+      { token = "GoogleAgent-Mariner", operator = "Google", purpose = "ai-user", notes = "SPUR" },
+      { token = "Gemini-Deep-Research", operator = "Google", purpose = "ai-user", notes = "SPUR" },
+      { token = "Google-NotebookLM", operator = "Google", purpose = "ai-user", notes = "SPUR" },
+      { token = "DuckAssistBot", operator = "DuckDuckGo", purpose = "ai-user", notes = "SPUR" },
+      { token = "PhindBot", operator = "Phind", purpose = "ai-user", notes = "SPUR" },
+      { token = "Cohere-Command", operator = "Cohere", purpose = "ai-user", notes = "SPUR" },
+      { token = "Devin/", operator = "Cognition", purpose = "ai-user", notes = "SPUR" },
+      { token = "YouBot", operator = "You.com", purpose = "ai-search", notes = "SPUR" },
+      { token = "PetalBot", operator = "Huawei", purpose = "search", notes = "SPUR: search; Petal Search is a classic engine" },
+      { token = "Bravebot", operator = "Brave", purpose = "ai-search", notes = "SPUR" },
+      { token = "AzureAI-SearchBot", operator = "Microsoft", purpose = "ai-search", notes = "SPUR" },
+      { token = "ExaBot", operator = "Exa", purpose = "ai-search", notes = "SPUR; also matches Exalead Exabot" },
+      { token = "Andibot", operator = "Andi", purpose = "ai-search", notes = "SPUR" },
     ])
   })
   default = {
@@ -168,6 +205,11 @@ variable "summaries" {
       contains(["search", "ai-training", "ai-search", "ai-user", "ads", "other"], a.purpose)
     ])
     error_message = "robots_agents purpose must be one of: search, ai-training, ai-search, ai-user, ads, other"
+  }
+
+  validation {
+    condition     = length(distinct([for a in var.summaries.robots_agents : lower(a.token)])) == length(var.summaries.robots_agents)
+    error_message = "robots_agents tokens must be unique (case-insensitive)"
   }
 
   validation {
