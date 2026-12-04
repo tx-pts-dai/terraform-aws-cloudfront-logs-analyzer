@@ -82,7 +82,6 @@ variable "grafana_access" {
     create                = bool
     name                  = optional(string, "cloudfront-logs-grafana-access")
     trusted_role_arns     = optional(list(string), [])
-    custom_policy_arn     = optional(string)
     additional_workgroups = optional(list(string), [])
   })
   default = {
