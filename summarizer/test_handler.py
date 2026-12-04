@@ -72,6 +72,11 @@ assert handler.parse_event_date({"scheduled_time": "2026-11-10T00:20:00Z"}, now)
 assert handler.parse_event_date({"scheduled_time": "2026-11-10T13:20:00Z"}, now) == ("2026-11-10", 12, 12)
 assert handler.classify("Sogou web spider/4.0", ["Sogou web spider"])["robots_token"] == "Sogou web spider"
 assert handler.unload_params("2026-03-05", 7, 7) == ["'2026-03-05'", "'2026/03/05'", "7", "7"]
+assert handler.path_class_sql([]) == ("'page'", [])
+sql, params = handler.path_class_sql([{"name": "asset", "prefixes": ["/_astro/", "/img/"]}, {"name": "api", "prefixes": ["/disco-api"]}])
+assert sql == "CASE " + "WHEN starts_with(r.cs_uri_stem, ?) THEN ? " * 3 + "ELSE 'page' END", sql
+assert params == ["'/_astro/'", "'asset'", "'/img/'", "'asset'", "'/disco-api'", "'api'"], params
+assert handler.path_class_sql([{"name": "a", "prefixes": ["/it's"]}])[1] == ["'/it''s'", "'a'"]
 
 CHROME = "Mozilla/5.0%20(Windows%20NT%2010.0;%20Win64;%20x64)%20AppleWebKit/537.36%20(KHTML,%20like%20Gecko)%20Chrome/{}%20Safari/537.36"
 assert c(CHROME.format("152.0.0.0"))["ua_class"] == "human"

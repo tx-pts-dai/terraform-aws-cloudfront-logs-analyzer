@@ -36,6 +36,7 @@ WORKGROUP = os.environ.get("WORKGROUP", "")
 OUTPUT_LOCATION = os.environ.get("OUTPUT_LOCATION", "")
 RESULTS_BUCKET = os.environ.get("RESULTS_BUCKET", "")
 ROBOTS_KEY = os.environ.get("ROBOTS_KEY", "")
+PATH_CLASSES = json.loads(os.environ.get("PATH_CLASSES", "[]"))
 
 RULES_VERSION = "rules-3"
 APPLE_NETWORKING = ("NetworkingExtension/", "com.apple.WebKit.Networking/")
@@ -69,20 +70,22 @@ UNLOAD_SQL = {
 UNLOAD (
   SELECT r.distributionid, r.x_host_header AS host, r.c_country AS country,
          coalesce(m.ua_class, 'unmapped') AS ua_class, coalesce(m.family, '') AS family,
-         coalesce(m.os, '') AS os, coalesce(m.device, '') AS device,
+         coalesce(m.os, '') AS os,
          coalesce(m.agent, '') AS agent, coalesce(m.robots_token, '') AS robots_token,
          concat(substr(r.sc_status, 1, 1), 'xx') AS status_class,
          r.x_edge_result_type AS edge_result_type,
+         {path_class} AS path_class,
          coalesce(m.parser_version, '') AS parser_version,
          CASE WHEN m.ua_class = 'bot' THEN m.cs_user_agent END AS bot_ua,
          count(*) AS requests,
          sum(try_cast(r.sc_bytes AS bigint)) AS bytes,
          sum(try_cast(r.time_taken AS double)) AS time_taken_sum,
+         sum(try_cast(r.time_to_first_byte AS double)) AS ttfb_sum,
          cast(approx_set(coalesce(r.cs_user_agent, '-')) AS varbinary) AS uas_hll,
          arbitrary(coalesce(r.cs_user_agent, '-')) AS sample_ua,
          replace(r.dt, '/', '-') AS dt,
          lpad(cast(r.hour AS varchar), 2, '0') AS hour
-""" + JOIN_SQL + """  GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 19, 20
+""" + JOIN_SQL + """  GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 20, 21
 ) TO '{location}'
 WITH (format = 'PARQUET', compression = 'SNAPPY', partitioned_by = ARRAY['dt', 'hour'])
 """,
@@ -172,8 +175,8 @@ def classify(raw: str, tokens: list[str]) -> dict[str, Any]:
 
 
 def parser_version(tokens: list[str]) -> str:
-    """Version string from the ua-parser release, a hash of the tokens and the ua_class rule version."""
-    digest = hashlib.sha256("\n".join(sorted(tokens)).encode()).hexdigest()[:8]
+    """Version string from the ua-parser release, a hash of the tokens and path rules, and the ua_class rule version."""
+    digest = hashlib.sha256(("\n".join(sorted(tokens)) + json.dumps(PATH_CLASSES, sort_keys=True)).encode()).hexdigest()[:8]
     return f"ua-parser-{version('ua-parser')}+builtins-{version('ua-parser-builtins')}+{digest}+{RULES_VERSION}"
 
 
@@ -233,6 +236,23 @@ def range_params(dt: str, lo: int, hi: int) -> list[str]:
 def unload_params(dt: str, lo: int, hi: int) -> list[str]:
     """Build Athena parameters for the UNLOAD joins: map dt, raw dt, hour range."""
     return [f"'{dt}'", *range_params(dt, lo, hi)]
+
+
+def sql_literal(value: str) -> str:
+    """Quote a string as an Athena SQL literal execution parameter."""
+    return "'" + value.replace("'", "''") + "'"
+
+
+def path_class_sql(rules: list[dict[str, Any]]) -> tuple[str, list[str]]:
+    """Build the path_class CASE (first matching prefix wins, else 'page') and its Athena parameters."""
+    whens, params = [], []
+    for rule in rules:
+        for prefix in rule["prefixes"]:
+            whens.append("WHEN starts_with(r.cs_uri_stem, ?) THEN ?")
+            params += [sql_literal(prefix), sql_literal(rule["name"])]
+    if not whens:
+        return "'page'", []
+    return f"CASE {' '.join(whens)} ELSE 'page' END", params
 
 
 def list_keys(prefix: str) -> list[str]:
@@ -298,13 +318,15 @@ def write_ua_map(dt: str, lo: int, hi: int, tokens: list[str], deadline: float |
 
 def rebuild_summaries(dt: str, lo: int, hi: int, hours: set[int], deadline: float | None = None) -> None:
     """UNLOAD the summary partitions for the range, then delete the files they replace in the given hours; on failure delete the new files."""
+    path_sql, path_params = path_class_sql(PATH_CLASSES)
     for table in SUMMARIES:
         prefixes = [f"summaries/{table}/dt={dt}/hour={h:02d}/" for h in range(lo, hi + 1)]
         before = {k for p in prefixes for k in list_keys(p)}
         old = {k for h in hours for k in list_keys(f"summaries/{table}/dt={dt}/hour={h:02d}/")}
         location = f"s3://{RESULTS_BUCKET}/summaries/{table}/"
         try:
-            run_query(UNLOAD_SQL[table].format(location=location), unload_params(dt, lo, hi), deadline)
+            params = [*path_params, *unload_params(dt, lo, hi)] if table == "cf_ua_hourly" else unload_params(dt, lo, hi)
+            run_query(UNLOAD_SQL[table].format(location=location, path_class=path_sql), params, deadline)
         except Exception:
             delete_keys(sorted({k for p in prefixes for k in list_keys(p)} - before))
             raise

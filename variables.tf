@@ -123,12 +123,14 @@ variable "athena_custom_named_queries" {
 
 # Summaries
 variable "summaries" {
-  description = "Hourly UA summaries (Athena UNLOAD to Parquet) and the Lambda that builds them. alarm_actions: SNS topic ARNs notified when the summarizer fails or stops running. The not-running alarm assumes the default hourly schedule."
+  description = "Hourly UA summaries (Athena UNLOAD to Parquet) and the Lambda that builds them. alarm_actions: SNS topic ARNs notified when the summarizer fails or stops running. The not-running alarm assumes the default hourly schedule. path_classes: ordered rules, the first cs_uri_stem prefix match sets cf_ua_hourly.path_class, unmatched requests are `page`."
   type = object({
     enable   = bool
     schedule = optional(string, "cron(30 * * * ? *)")
 
     alarm_actions = optional(list(string), [])
+
+    path_classes = optional(list(object({ name = string, prefixes = list(string) })), [])
 
     robots_agents_url = optional(string, "")
     robots_agents = optional(list(object({
@@ -214,5 +216,17 @@ variable "summaries" {
   validation {
     condition     = var.summaries.robots_agents_url == "" || startswith(var.summaries.robots_agents_url, "https://")
     error_message = "robots_agents_url must be empty or start with https://"
+  }
+
+  validation {
+    condition     = alltrue([for c in var.summaries.path_classes : can(regex("^[a-z][a-z0-9_-]*$", c.name))])
+    error_message = "path_classes names must match ^[a-z][a-z0-9_-]*$"
+  }
+
+  validation {
+    condition = alltrue([
+      for c in var.summaries.path_classes : alltrue([for p in c.prefixes : startswith(p, "/") && !strcontains(p, "'")])
+    ])
+    error_message = "path_classes prefixes must start with / and not contain '"
   }
 }
