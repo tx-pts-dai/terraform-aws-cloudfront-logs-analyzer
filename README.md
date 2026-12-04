@@ -377,7 +377,7 @@ Generated with `terraform-docs markdown --anchor=false --html=false --indent=3 -
 
 | Name | Source | Version |
 |------|--------|---------|
-| s3\_bucket\_results | terraform-aws-modules/s3-bucket/aws | 5.17.0 |
+| s3\_bucket\_results | terraform-aws-modules/s3-bucket/aws | 5.18.0 |
 
 ### Resources
 
