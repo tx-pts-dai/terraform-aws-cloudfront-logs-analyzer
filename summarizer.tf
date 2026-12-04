@@ -110,6 +110,7 @@ resource "aws_lambda_function" "summarizer" {
       OUTPUT_LOCATION = "s3://${local.s3_results_bucket_name}/${local.s3_results_bucket_prefix}summarizer/"
       RESULTS_BUCKET  = local.s3_results_bucket_name
       ROBOTS_KEY      = local.robots_key
+      PATH_CLASSES    = jsonencode(var.summaries.path_classes)
     }
   }
 
