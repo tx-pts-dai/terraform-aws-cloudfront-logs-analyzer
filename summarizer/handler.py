@@ -244,12 +244,13 @@ def sql_literal(value: str) -> str:
 
 
 def path_class_sql(rules: list[dict[str, Any]]) -> tuple[str, list[str]]:
-    """Build the path_class CASE (first matching prefix wins, else 'page') and its Athena parameters."""
+    """Build the path_class CASE (first matching prefix or pattern wins, else 'page') and its Athena parameters."""
     whens, params = [], []
     for rule in rules:
-        for prefix in rule["prefixes"]:
-            whens.append("WHEN starts_with(r.cs_uri_stem, ?) THEN ?")
-            params += [sql_literal(prefix), sql_literal(rule["name"])]
+        for fn, values in (("starts_with", rule.get("prefixes", [])), ("regexp_like", rule.get("patterns", []))):
+            for value in values:
+                whens.append(f"WHEN {fn}(r.cs_uri_stem, ?) THEN ?")
+                params += [sql_literal(value), sql_literal(rule["name"])]
     if not whens:
         return "'page'", []
     return f"CASE {' '.join(whens)} ELSE 'page' END", params
