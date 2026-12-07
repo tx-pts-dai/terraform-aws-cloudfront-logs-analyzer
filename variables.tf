@@ -123,14 +123,14 @@ variable "athena_custom_named_queries" {
 
 # Summaries
 variable "summaries" {
-  description = "Hourly UA summaries (Athena UNLOAD to Parquet) and the Lambda that builds them. alarm_actions: SNS topic ARNs notified when the summarizer fails or stops running. The not-running alarm assumes the default hourly schedule. path_classes: ordered rules, the first cs_uri_stem prefix match sets cf_ua_hourly.path_class, unmatched requests are `page`."
+  description = "Hourly UA summaries (Athena UNLOAD to Parquet) and the Lambda that builds them. alarm_actions: SNS topic ARNs notified when the summarizer fails or stops running. The not-running alarm assumes the default hourly schedule. path_classes: ordered rules, the first match sets cf_ua_hourly.path_class and unmatched requests are `page`; prefixes match the start of cs_uri_stem, patterns are Athena (Java) regular expressions matched anywhere with regexp_like."
   type = object({
     enable   = bool
     schedule = optional(string, "cron(30 * * * ? *)")
 
     alarm_actions = optional(list(string), [])
 
-    path_classes = optional(list(object({ name = string, prefixes = list(string) })), [])
+    path_classes = optional(list(object({ name = string, prefixes = optional(list(string), []), patterns = optional(list(string), []) })), [])
 
     robots_agents_url = optional(string, "")
     robots_agents = optional(list(object({
@@ -228,5 +228,17 @@ variable "summaries" {
       for c in var.summaries.path_classes : alltrue([for p in c.prefixes : startswith(p, "/") && !strcontains(p, "'")])
     ])
     error_message = "path_classes prefixes must start with / and not contain '"
+  }
+
+  validation {
+    condition     = alltrue([for c in var.summaries.path_classes : length(c.prefixes) + length(c.patterns) > 0])
+    error_message = "each path_classes rule needs at least one prefix or pattern"
+  }
+
+  validation {
+    condition = alltrue([
+      for c in var.summaries.path_classes : alltrue([for p in c.patterns : !strcontains(p, "'")])
+    ])
+    error_message = "path_classes patterns must not contain '"
   }
 }
